@@ -80,7 +80,7 @@ test('Gemini receives structured research evidence without enabling Google Groun
   await generateCatalogCopy(product, { apiKey: 'gemini-secret', searchEvidence, fetchImpl: async (url, options) => {
     body = JSON.parse(options.body);
     return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({
-      description: `${name} — кросівки у темно-сірому та чорному кольорах. За даними постачальника, верх виконано з текстилю. Таку пару можна поєднати з джинсами.`, highlights: [], missingFacts: [],
+      description: `${name} — кросівки у темно-сірому та чорному кольорах. Верх виконано з текстилю. Таку пару можна поєднати з джинсами.`, highlights: [], missingFacts: [],
     }) }] } }] }) };
   } });
   assert.deepEqual(JSON.parse(body.contents[0].parts[0].text).searchEvidence, searchEvidence);
