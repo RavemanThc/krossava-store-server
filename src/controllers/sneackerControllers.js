@@ -10,9 +10,11 @@ import { Sneacker } from '../models/sneacker.js';
 import { algoliaClient, INDEX_NAME } from '../config/algolia.js';
 
 export const getSneackers = async (req, res) => {
-  const indexName = req.query.sortBy === 'price'
-    ? (req.query.sortOrder === 'desc' ? 'sneakers_index_price_desc' : 'sneakers_index_price_asc') : INDEX_NAME;
-  const { requests, fixedBrand, brand } = catalogueRequests(req.query, indexName);
+  // Relevance search always uses the main index, including legacy price-sort URLs.
+  const query = { ...req.query };
+  delete query.sortBy;
+  delete query.sortOrder;
+  const { requests, fixedBrand, brand } = catalogueRequests(query, INDEX_NAME);
   return res.json(await searchWithFallback(async () => {
     const response = await algoliaClient.search({ requests });
     const [result, brands, models, sizes] = response.results;
@@ -26,10 +28,10 @@ export const getSneackers = async (req, res) => {
         sizes: facetOptions(sizes?.facets?.sizes),
       },
     };
-  }, typesenseEnabled() ? () => typesenseCatalog(req.query) : null, async () => {
+  }, typesenseEnabled() ? () => typesenseCatalog(query) : null, async () => {
     const products = await Sneacker.find({'sizes.quantity': {$gt: 0}})
       .select('name category price image barcode sizes createdAt').maxTimeMS(10000).lean();
-    return mongoCatalog(products, req.query);
+    return mongoCatalog(products, query);
   }));
 };
 export const getSneackerById = async (req, res) => {

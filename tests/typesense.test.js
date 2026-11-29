@@ -77,3 +77,27 @@ test('replication attempts the reserve even if Algolia fails and reports incompl
  await assert.rejects(syncSearchProducts([product],[],[failed,async()=>{reserve=true;}]),/Algolia/);
  assert.equal(reserve,true);
 });
+
+test('catalog uses primary Algolia even for legacy price-sort URLs and empty results', async t => {
+ configure(t);
+ t.mock.method(Sneacker, 'find', () => assert.fail('No MongoDB for successful Algolia'));
+ t.mock.method(globalThis, 'fetch', () => assert.fail('No Typesense for successful Algolia'));
+ t.mock.method(algoliaClient, 'search', async ({requests}) => {
+  assert.ok(requests.every(r => r.indexName === 'sneakers_index'));
+  return {results:[{page:0,hitsPerPage:10,nbHits:0,nbPages:0,hits:[]},{facets:{}},{facets:{}},{facets:{}}]};
+ });
+ for (const sortOrder of ['asc','desc']) {
+  let body;
+  await getSneackers({query:{sortBy:'price',sortOrder,search:'missing'}},{json:v=>{body=v;}});
+  assert.equal(body.totalItems,0);assert.deepEqual(body.products,[]);
+ }
+});
+test('primary is tried again after a previous request used the reserve', async () => {
+ let healthy=false, reserveCalls=0;
+ const primary=async()=>{if(!healthy)throw new Error('unavailable');return 'Algolia';};
+ const reserve=async()=>{reserveCalls++;return 'Typesense';};
+ assert.equal(await searchWithFallback(primary,reserve,failed,quiet),'Typesense');
+ healthy=true;
+ assert.equal(await searchWithFallback(primary,reserve,failed,quiet),'Algolia');
+ assert.equal(reserveCalls,1);
+});
