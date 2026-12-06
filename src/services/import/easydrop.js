@@ -50,3 +50,11 @@ export function stockUpdateOperations(products, syncedAt = new Date()) {
     upsert: true,
   } }));
 }
+
+// Retain the document and all media; only invalidate the stale stock snapshot.
+export function unavailableStockOperations(products) {
+  return products.map(product => ({ updateOne: {
+    filter: { _id: product._id },
+    update: { $set: { 'sizes.$[].quantity': 0 } },
+  } }));
+}

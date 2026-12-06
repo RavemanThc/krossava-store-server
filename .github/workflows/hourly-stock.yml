@@ -1,0 +1,54 @@
+name: Hourly stock sync
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply prices and stock; retain unavailable products and all photos
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: daily-catalog-production
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        env:
+          ALGOLIA_APP_ID: test-app
+          ALGOLIA_ADMIN_KEY: test-key
+      - name: Synchronize catalogue
+        env:
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+          EASYDROP_FEED_URL: ${{ secrets.EASYDROP_FEED_URL }}
+          MONGODB_URL: ${{ secrets.MONGODB_URL }}
+          ALGOLIA_APP_ID: ${{ secrets.ALGOLIA_APP_ID }}
+          ALGOLIA_ADMIN_KEY: ${{ secrets.ALGOLIA_ADMIN_KEY }}
+          TYPESENSE_HOST: ${{ secrets.TYPESENSE_HOST }}
+          TYPESENSE_COLLECTION: sneakers_index
+          TYPESENSE_WRITE_KEY: ${{ secrets.TYPESENSE_WRITE_KEY }}
+        run: |
+          if [ "$APPLY" = "true" ]; then
+            npm run sync:catalog -- --apply --stock-only
+          else
+            npm run sync:catalog -- --stock-only
+          fi
+      - name: Save sync summaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hourly-stock-sync-report
+          path: sync-reports/*.json
+          retention-days: 14
+          if-no-files-found: ignore

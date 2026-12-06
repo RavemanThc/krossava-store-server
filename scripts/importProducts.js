@@ -4,11 +4,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import mongoose from 'mongoose';
 import { syncSearchProducts } from '../src/services/search/sync.js';
 import { Sneacker } from '../src/models/sneacker.js';
-import { parseEasydrop, stockUpdateOperations } from '../src/services/import/easydrop.js';
+import { unavailableStockOperations, parseEasydrop, stockUpdateOperations } from '../src/services/import/easydrop.js';
 import { planCatalogSync, cleanupEntry, cleanupAssets } from '../src/services/import/catalogSync.js';
 import { productArticle } from '../src/services/import/article.js';
 import { configurePhotoStorage } from '../src/services/import/photoStorage.js';
-const { values } = parseArgs({options:{apply:{type:'boolean',default:false}}});
+const { values } = parseArgs({options:{apply:{type:'boolean',default:false},'stock-only':{type:'boolean',default:false}}});
 const report = { dryRun: !values.apply, stage:'fetch', deletedPhotos:0, cleanupPending:0 };
 try {
   if (!process.env.EASYDROP_FEED_URL) throw new Error('Missing feed configuration.');
@@ -20,7 +20,15 @@ try {
   const existing = await Sneacker.find({}).lean();
   const plan = planCatalogSync(incoming, existing);
   Object.assign(report,{feedProducts:incoming.length,activeProducts:plan.active.length,newProducts:plan.newProducts,removedProducts:plan.removed.length});
-  if(values.apply){
+  if(values.apply && values['stock-only']){
+    report.stage='update-stock';
+    const operations = [...stockUpdateOperations(plan.active), ...unavailableStockOperations(plan.removed)];
+    if(operations.length) await Sneacker.collection.bulkWrite(operations);
+    report.stage='update-search';
+    await syncSearchProducts(await Sneacker.find({}).lean());
+    report.unavailableProducts=plan.removed.length;
+    report.removedProducts=0;
+  } else if(values.apply){
     const storage = configurePhotoStorage();
     await storage.check();
     const queue = mongoose.connection.collection('catalog_asset_cleanup');

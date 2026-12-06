@@ -1,3 +1,4 @@
+import { productCharacteristics } from '../services/catalog/characteristics.js';
 import { classifyProduct } from '../services/catalog/classification.js';
 export const mapProductToDTO = (product) => {
   const id = product._id ? product._id.toString() : product.objectID;
@@ -29,6 +30,7 @@ export const mapProductToDTO = (product) => {
       ...(product.telegramPhotos || []).map(photo => photo.url),
     ].filter(Boolean))],
     description: product.description,
+    characteristics: productCharacteristics(product),
     sizes: mappedSizes,
     sizeChart: (product.sizeChart?.rows || []).map(row => ({ size: row.size, cm: row.cm })),
     updatedAt: product.lastSyncAt || product.updatedAt,
