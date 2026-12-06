@@ -24,10 +24,10 @@ try {
     report.stage='update-stock';
     const operations = [...stockUpdateOperations(plan.active), ...unavailableStockOperations(plan.removed)];
     if(operations.length) await Sneacker.collection.bulkWrite(operations);
-    report.stage='update-search';
-    await syncSearchProducts(await Sneacker.find({}).lean());
     report.unavailableProducts=plan.removed.length;
     report.removedProducts=0;
+    report.stage='update-search';
+    await syncSearchProducts(await Sneacker.find({}).lean());
   } else if(values.apply){
     const storage = configurePhotoStorage();
     await storage.check();
@@ -61,8 +61,13 @@ try {
   }
   if(report.cleanupPending) console.warn(`Photo cleanup deferred for ${report.cleanupPending} queue entries; retry after restoring storage access.`);
   report.stage='complete';
-} catch {
+} catch (error) {
   report.failed=true;process.exitCode=1;
+  // This message is generated locally and contains provider names only.
+  if (/^Search replication failed: (?:Algolia|Typesense)(?:, Typesense)?$/.test(error.message || '')) {
+    report.reason=error.message;
+    console.error(report.reason);
+  }
   console.error(`Catalog sync failed at ${report.stage}. Check feed integrity and service access. No secrets are included in this log.`);
 } finally {
   await mongoose.disconnect();
